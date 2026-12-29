@@ -1,6 +1,7 @@
 """Offline tests: a scripted model stands in for OpenRouter."""
 
 import io
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -64,7 +65,10 @@ def test_shell_is_contained(folders):
     assert shell.execute(f"echo x > {outside}").exit_code != 0
     assert not outside.exists()
     assert shell.execute(f"ls {Path.home()}").exit_code != 0
-    assert shell.execute(f"cat {Path(__file__).resolve()}").exit_code != 0
+    with tempfile.NamedTemporaryFile("w", dir=Path.home(), prefix=".ozka-test-") as secret:
+        secret.write("top secret")
+        secret.flush()
+        assert "top secret" not in shell.execute(f"cat {secret.name}").output
     network = "import socket; socket.create_connection(('1.1.1.1', 53), 3)"
     assert "not permitted" in shell.execute(f'python -c "{network}"').output
 
