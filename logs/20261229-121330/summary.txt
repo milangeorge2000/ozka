@@ -1,0 +1,4 @@
+PASS  1-fix-failing-tests      model calls   8  tokens 106688/5414  finished
+PASS  2-stock-bug              model calls  40  tokens 592924/23899  finished
+PASS  3-csv-export             model calls  30  tokens 351344/15431  finished
+PASS  4-refactor-validation    model calls  30  tokens 388508/16645  finished
