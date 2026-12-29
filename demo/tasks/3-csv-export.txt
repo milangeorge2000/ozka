@@ -1,0 +1,8 @@
+Add CSV output to the sales report: `python -m shopkit.cli report orders.json --format csv`.
+
+- Columns: sku,units,revenue. Revenue is a plain decimal in dollars without a $ sign, e.g. 25.00.
+- Values must be escaped correctly if a sku contains a comma or a quote.
+- `--format text` stays the default and its output must not change. Any other format is rejected.
+- Add an optional `--output FILE` that writes the report to a file instead of printing it. It works for both formats.
+- Add tests and update the README.
+The discount tests already fail; that is being handled separately, so leave discounts.py alone.

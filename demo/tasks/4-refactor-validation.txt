@@ -1,0 +1,4 @@
+The sku and quantity checks are copy-pasted across catalog.py, cart.py and inventory.py.
+Move them into one new module, shopkit/validation.py, and use it everywhere.
+Behaviour must not change: same exceptions, same messages, same normalisation. Add tests for the new module.
+The discount tests already fail; that is being handled separately, so leave discounts.py alone.

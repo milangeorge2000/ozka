@@ -1,0 +1,6 @@
+The warehouse says our stock counts drift. Two complaints:
+- After some failed checkouts, items show as out of stock although nobody bought them.
+- Stock for some products is higher than what is physically on the shelf, usually after support staff handle cancellations.
+
+Find the root causes and fix them. Cancelling a paid order must still work. Add regression tests.
+The discount tests already fail; that is being handled separately, so leave discounts.py alone.
