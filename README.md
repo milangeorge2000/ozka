@@ -59,3 +59,7 @@ The second run also had a new prompt rule to keep existing behaviour when a requ
 
 - macOS only: the shell depends on `sandbox-exec`.
 - Commands have no network, so install dependencies yourself before starting.
+
+## Licence
+
+[MIT](LICENSE). The skills in `skills/` keep their own MIT licences, in `skills/licenses/`.
