@@ -8,7 +8,6 @@ import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-
 from rich.console import Console
 
 import ozka.cli
@@ -24,7 +23,7 @@ class Scripted(BaseChatModel):
     """Replays messages in order and remembers which tools it was offered."""
 
     script: list
-    offered: list = []
+    offered: list = []  # noqa: RUF012  (pydantic copies it)
 
     @property
     def _llm_type(self):
@@ -44,7 +43,7 @@ def call(name, **args):
 
 @pytest.fixture
 def folders(tmp_path, monkeypatch):
-    monkeypatch.setattr(ozka.cli, "PROJECT_ROOT", tmp_path)  # keep test logs out of logs/
+    monkeypatch.setattr(ozka.cli, "HOME", tmp_path)  # keep test logs out of logs/
     workspace, state = tmp_path / "workspace", tmp_path / "state"
     workspace.mkdir()
     state.mkdir()
@@ -82,18 +81,22 @@ def test_read_only_shell_cannot_edit(folders):
 
 def test_full_run_and_log(folders):
     workspace, state = folders
-    main = Scripted(script=[
-        call("task", subagent_type="explorer", description="find x"),
-        call("edit_file", file_path="/app.py", old_string="x = 1", new_string="x = 2"),
-        call("task", subagent_type="tester", description="check it"),
-        AIMessage("All done"),
-    ])
-    cheap = Scripted(script=[
-        call("read_file", file_path="/app.py"),
-        AIMessage("app.py:1 defines x"),
-        call("execute", command="echo hacked > app.py; cat app.py"),
-        AIMessage("x is 2"),
-    ])
+    main = Scripted(
+        script=[
+            call("task", subagent_type="explorer", description="find x"),
+            call("edit_file", file_path="/app.py", old_string="x = 1", new_string="x = 2"),
+            call("task", subagent_type="tester", description="check it"),
+            AIMessage("All done"),
+        ]
+    )
+    cheap = Scripted(
+        script=[
+            call("read_file", file_path="/app.py"),
+            AIMessage("app.py:1 defines x"),
+            call("execute", command="echo hacked > app.py; cat app.py"),
+            AIMessage("x is 2"),
+        ]
+    )
     log = RunLogger(state / "log.txt")
     agent = build_agent(workspace, state, main=main, cheap=cheap, settings=Settings(), interactive=False)
     result = agent.invoke({"messages": "set x to 2"}, {"configurable": {"thread_id": "t"}, "callbacks": [log]})
@@ -107,20 +110,28 @@ def test_full_run_and_log(folders):
 
     text = log.path.read_text()
     print(text)
-    for expected in ("MAIN | INPUT to model call 1", "MAIN | DELEGATE to explorer | INPUT",
-                     "SUBAGENT explorer#1 | TOOL read_file | OUTPUT", "SUBAGENT tester#1 | TOOL execute | INPUT",
-                     "MAIN | DELEGATE to explorer | OUTPUT", "app.py:1 defines x", "All done"):
+    for expected in (
+        "MAIN | INPUT to model call 1",
+        "MAIN | DELEGATE to explorer | INPUT",
+        "SUBAGENT explorer#1 | TOOL read_file | OUTPUT",
+        "SUBAGENT tester#1 | TOOL execute | INPUT",
+        "MAIN | DELEGATE to explorer | OUTPUT",
+        "app.py:1 defines x",
+        "All done",
+    ):
         assert expected in text
 
 
 def test_skills_are_offered_and_read_only(folders):
     workspace, state = folders
     skill = "/ozka-skills/systematic-debugging/SKILL.md"
-    main = Scripted(script=[
-        call("read_file", file_path=skill),
-        call("edit_file", file_path=skill, old_string="Systematic", new_string="Sloppy"),
-        AIMessage("done"),
-    ])
+    main = Scripted(
+        script=[
+            call("read_file", file_path=skill),
+            call("edit_file", file_path=skill, old_string="Systematic", new_string="Sloppy"),
+            AIMessage("done"),
+        ]
+    )
     log = RunLogger(state / "log.txt")
     agent = build_agent(workspace, state, main=main, cheap=Scripted(script=[]), settings=Settings(), interactive=False)
     result = agent.invoke({"messages": "go"}, {"configurable": {"thread_id": "t"}, "callbacks": [log]})
@@ -133,12 +144,13 @@ def test_skills_are_offered_and_read_only(folders):
     assert "You are a lazy senior developer" in text  # the always-on skill is in the prompt
 
 
-def session(folders, script, answers):
+def session(folders, script, answers, **extra):
     """A Session with a scripted model and scripted user answers. Returns it and its screen output."""
     screen = Console(file=io.StringIO(), width=100, force_terminal=False)
     screen.input = lambda prompt="": answers.pop(0)
     main = Scripted(script=script)
-    return Session(*folders, auto=False, main=main, cheap=Scripted(script=[]), console=screen), screen.file
+    cheap = Scripted(script=[])
+    return Session(*folders, auto=False, main=main, cheap=cheap, console=screen, **extra), screen.file
 
 
 def test_session_shows_diff_and_result(folders):
@@ -161,7 +173,8 @@ def test_auto_still_asks_before_risky_commands(folders):
     chat.turn("go")
     assert not answers
     assert "fine" in screen.getvalue()
-    assert not RISKY.search("git diff HEAD") and not RISKY.search("python -m pytest -q")
+    assert not RISKY.search("git diff HEAD")
+    assert not RISKY.search("python -m pytest -q")
 
 
 def test_diff_has_real_line_numbers(folders):
@@ -176,7 +189,8 @@ def test_session_reject_and_question(folders):
     chat.turn("clean up")
     assert (folders[0] / "app.py").exists()
     log = chat.log.path.read_text()
-    assert "They said: keep it" in log and "the first" in log
+    assert "They said: keep it" in log
+    assert "the first" in log
     assert "Which one?" in screen.getvalue()
 
 
@@ -202,3 +216,33 @@ def test_interactive_waits_for_approval(folders):
     result = agent.invoke({"messages": "delete it"}, {"configurable": {"thread_id": "t"}})
     assert result["__interrupt__"]
     assert (workspace / "app.py").exists()
+
+
+def test_command_line(folders, monkeypatch, capsys):
+    """`ozka --list-plugins`, the folder checks, one `-p` task, and a live session."""
+    workspace, _ = folders
+
+    def run(*args):
+        monkeypatch.setattr("sys.argv", ["ozka", *args])
+        ozka.cli.main()
+
+    run("--list-plugins")
+    assert "jenkins" in capsys.readouterr().out
+    for bad, message in (("/no/such/folder", "is not a folder"), (str(Path.home()), "not your home folder")):
+        with pytest.raises(SystemExit):
+            run(bad)
+        assert message in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        run(str(workspace), "--plugins", "nope")
+    assert "no plugin called nope" in capsys.readouterr().err
+
+    monkeypatch.setattr(ozka.cli, "make_model", lambda name: Scripted(script=[AIMessage("Hello from Ozka")]))
+    run(str(workspace), "-p", "hi")
+    assert "Hello from Ozka" in capsys.readouterr().out
+
+    typed = iter(["/files", "/diff", "/auto", "/new", "/help", "hi", "/exit"])
+    monkeypatch.setattr("rich.console.Console.input", lambda self, prompt="": next(typed))
+    run(str(workspace))
+    out = capsys.readouterr().out
+    for expected in ("app.py", "New chat", "not ask before", "Hello from Ozka"):
+        assert expected in out

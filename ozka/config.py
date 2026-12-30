@@ -1,4 +1,4 @@
-"""Settings, read from the environment or the project's .env file."""
+"""Settings, read from the environment or Ozka's .env file."""
 
 import os
 from dataclasses import dataclass, field
@@ -6,9 +6,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-SKILLS_DIR = PROJECT_ROOT / "skills"
-load_dotenv(PROJECT_ROOT / ".env")
+PACKAGE = Path(__file__).resolve().parent
+SKILLS_DIR = PACKAGE / "skills"
+# Where .env and logs/ live: the source checkout, or ~/.ozka when installed from a release.
+HOME = PACKAGE.parent if (PACKAGE.parent / "pyproject.toml").exists() else Path.home() / ".ozka"
+load_dotenv(HOME / ".env")
 
 
 def _env(name: str, default: str):

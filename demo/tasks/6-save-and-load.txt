@@ -1,0 +1,13 @@
+The shop forgets everything when it restarts. Add `shopkit/store.py` with `save(path, inventory, orders)` and `load(path)`, which returns `(inventory, orders)`: a working Inventory and OrderService that share the same stock. Use a JSON file.
+
+- Everything survives: stock, and each order's id, products, quantities, total, status and history. An order keeps the product name and price from when it was placed. New orders after loading continue the id sequence and never reuse an id.
+- A crash while saving must never damage the previous file: write the complete new file next to it first, then swap it in. If saving fails, the old file is unchanged, no temporary file is left behind, and the error reaches the caller.
+- `load` raises ShopError if the file is missing, is not valid JSON, or is JSON that is not a valid save (for example `[]`, `{}` or negative stock).
+
+Add three commands to the CLI:
+- `python -m shopkit.cli stock STATE` prints one `SKU QUANTITY` line per product, sorted by sku.
+- `python -m shopkit.cli pay STATE ORDER_ID` and `python -m shopkit.cli cancel STATE ORDER_ID` change the order, save the file and print `order 1 is paid` or `order 1 is cancelled`.
+- On a ShopError these commands print `error: <message>` to stderr, exit with code 1 and leave the file unchanged.
+The report command must keep working exactly as it does now.
+
+Add tests and update the README. The discount tests already fail; that is being handled separately, so leave discounts.py alone.

@@ -1,0 +1,10 @@
+name: Feature
+description: Something Ozka should do
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: { label: The problem, description: What are you trying to do, and what stops you? }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Done means, description: How would we test that it works? }
+    validations: { required: true }

@@ -1,7 +1,7 @@
 """Run Ozka on the demo tasks, unattended, and save one full .txt log per task.
 
-    python demo/run_tasks.py          # all four
-    python demo/run_tasks.py 1 3      # some of them
+python demo/run_tasks.py          # the four basic tasks
+python demo/run_tasks.py 5 6 7    # the three hard ones
 """
 
 import shutil
@@ -13,7 +13,7 @@ from pathlib import Path
 from langchain_core.messages import AIMessage
 
 from ozka.agent import build_agent
-from ozka.config import PROJECT_ROOT, Settings
+from ozka.config import HOME, Settings
 from ozka.logger import RunLogger
 from ozka.models import make_model
 from ozka.sandbox import SandboxedShell, git
@@ -45,11 +45,14 @@ def grade(number: str, workspace: Path, state: Path) -> tuple[bool, str]:
 def run(number: str, stamp: str, main, cheap, settings: Settings) -> str:
     task = next((DEMO / "tasks").glob(f"{number}-*.txt"))
     prompt = task.read_text().strip()
-    workspace, state = prepare(PROJECT_ROOT / "runs" / stamp / task.stem)
-    log = RunLogger(PROJECT_ROOT / "logs" / stamp / task.name)
+    workspace, state = prepare(HOME / "runs" / stamp / task.stem)
+    log = RunLogger(HOME / "logs" / stamp / task.name)
     log.section(f"TASK {task.stem} | USER INPUT", prompt)
-    log.section("SETUP", f"main and planner/reviewer model: {settings.main_model}\n"
-                         f"explorer/tester model: {settings.cheap_model}\nworkspace: {workspace}")
+    log.section(
+        "SETUP",
+        f"main and planner/reviewer model: {settings.main_model}\n"
+        f"explorer/tester model: {settings.cheap_model}\nworkspace: {workspace}",
+    )
     status = "finished"
     try:
         agent = build_agent(workspace, state, main=main, cheap=cheap, settings=settings, interactive=False)
@@ -66,13 +69,15 @@ def run(number: str, stamp: str, main, cheap, settings: Settings) -> str:
     log.section(f"HIDDEN CHECK | {'PASS' if passed else 'FAIL'}", output)
     log.section("SUMMARY", log.summary())
     log.close()
-    line = (f"{'PASS' if passed else 'FAIL'}  {task.stem:<24} model calls {sum(log.calls.values()):>3}"
-            f"  tokens {log.tokens['input']}/{log.tokens['output']}  {status[:200]}")
+    line = (
+        f"{'PASS' if passed else 'FAIL'}  {task.stem:<24} model calls {sum(log.calls.values()):>3}"
+        f"  tokens {log.tokens['input']}/{log.tokens['output']}  {status[:200]}"
+    )
     print(line, flush=True)
     return line
 
 
-def main() -> None:
+def main() -> int:
     numbers = sys.argv[1:] or ["1", "2", "3", "4"]
     settings = Settings()
     strong, cheap = make_model(settings.main_model), make_model(settings.cheap_model)
@@ -80,9 +85,10 @@ def main() -> None:
     # Tasks run side by side. They share the two models, and so one rate limiter.
     with ThreadPoolExecutor(max_workers=len(numbers)) as pool:
         lines = list(pool.map(lambda number: run(number, stamp, strong, cheap, settings), numbers))
-    (PROJECT_ROOT / "logs" / stamp / "summary.txt").write_text("\n".join(lines) + "\n")
-    print(f"Logs: {PROJECT_ROOT / 'logs' / stamp}")
+    (HOME / "logs" / stamp / "summary.txt").write_text("\n".join(lines) + "\n")
+    print(f"Logs: {HOME / 'logs' / stamp}")
+    return 1 if any(line.startswith("FAIL") for line in lines) else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,30 +1,33 @@
 """`ozka` command: a coding session in the current folder."""
 
 import argparse
+import contextlib
+import os
 import re
 import subprocess
 import tempfile
 from datetime import datetime
 from pathlib import Path
 
-try:
+with contextlib.suppress(ImportError):
     import readline  # noqa: F401  (arrow keys and history in input())
-except ImportError:
-    pass
 
 from langgraph.types import Command
 from rich.markdown import Markdown
 from rich.markup import escape
 
-from ozka.agent import build_agent
-from ozka.config import PROJECT_ROOT, Settings
+from ozka import plugins
+from ozka.agent import NEEDS_APPROVAL, build_agent
+from ozka.config import HOME, Settings
 from ozka.logger import RunLogger
 from ozka.models import make_model
 from ozka.view import LiveView, file_tree
 
 # Commands that can throw away your work. These always ask, even in auto mode. This is a safety net
 # for honest mistakes, not a wall: the sandbox is what keeps commands inside the project.
-RISKY = re.compile(r"\bgit\b.*\b(stash|reset|checkout|switch|restore|clean|commit|rebase|merge|rm)\b|\brm\b|\bfind\b.*-delete", re.S)
+RISKY = re.compile(
+    r"\bgit\b.*\b(stash|reset|checkout|switch|restore|clean|commit|rebase|merge|rm)\b|\brm\b|\bfind\b.*-delete", re.S
+)
 
 HELP = """[bold]/files[/] show the folder   [bold]/diff[/] all uncommitted changes   [bold]/new[/] forget this chat
 [bold]/auto[/] stop asking before edits and commands, except risky ones (again to undo)   [bold]/exit[/] quit
@@ -32,25 +35,46 @@ HELP = """[bold]/files[/] show the folder   [bold]/diff[/] all uncommitted chang
 
 
 class Session:
-    def __init__(self, workspace: Path, state_dir: Path, *, auto: bool, main=None, cheap=None, console=None):
+    def __init__(
+        self,
+        workspace: Path,
+        state_dir: Path,
+        *,
+        auto: bool,
+        main=None,
+        cheap=None,
+        console=None,
+        plugin_tools=(),
+        unasked=frozenset(),
+    ):
         settings = Settings()
         self.workspace, self.auto, self.chat = workspace, auto, 1
         self.view = LiveView(workspace, console)
         self.console = self.view.console
-        self.log = RunLogger(PROJECT_ROOT / "logs" / f"chat-{datetime.now():%Y%m%d-%H%M%S}.txt")
+        self.log = RunLogger(HOME / "logs" / f"chat-{datetime.now():%Y%m%d-%H%M%S}.txt")
         self.model_name = settings.main_model.partition(":")[2]
-        self.agent = build_agent(workspace, state_dir, main=main or make_model(settings.main_model),
-                                 cheap=cheap or make_model(settings.cheap_model),
-                                 settings=settings, interactive=True)
+        self.agent = build_agent(
+            workspace,
+            state_dir,
+            main=main or make_model(settings.main_model),
+            cheap=cheap or make_model(settings.cheap_model),
+            settings=settings,
+            interactive=True,
+            plugin_tools=plugin_tools,
+            unasked=unasked,
+        )
 
     def _decide(self, request: dict) -> dict:
         name, args = request["name"], request["args"]
-        # Fetching a web page leaves the sandbox, so that always asks too.
-        risky = name in ("web_fetch", "delete") or bool(RISKY.search(args.get("command", "")))
+        # Anything that leaves the sandbox always asks too: web pages, pushes and plugin tools.
+        inside = name in NEEDS_APPROVAL and name not in ("web_fetch", "publish_branch", "delete")
+        risky = not inside or bool(RISKY.search(args.get("command", "")))
         if self.auto and not risky:
             return {"type": "approve"}
-        self.view.preview(name, args)
-        answer = self.console.input("    [bold]Allow?[/] [dim]y = yes, a = stop asking, or type what to do instead:[/] ").strip()
+        self.view.preview(name, args, asking=True)
+        answer = self.console.input(
+            "    [bold]Allow?[/] [dim]y = yes, a = stop asking, or type what to do instead:[/] "
+        ).strip()
         if answer.lower() in ("y", "yes", "a"):
             self.auto = self.auto or answer.lower() == "a"
             self.view.approved(name, args)
@@ -59,7 +83,7 @@ class Session:
         return {"type": "reject", "message": f"The user declined this call.{reason}"}
 
     def _answer(self, interrupts) -> Command:
-        answers = {}
+        answers: dict[str, object] = {}
         for interrupt in interrupts:
             if question := interrupt.value.get("question"):
                 self.console.print(f"\n[bold yellow]Ozka asks:[/] {escape(question)}")
@@ -70,10 +94,13 @@ class Session:
 
     def turn(self, prompt: str) -> None:
         """Run one request to the end, pausing for approvals."""
-        config = {"configurable": {"thread_id": str(self.chat)}, "callbacks": [self.log, self.view],
-                  "recursion_limit": 500}
+        config = {
+            "configurable": {"thread_id": str(self.chat)},
+            "callbacks": [self.log, self.view],
+            "recursion_limit": 500,
+        }
         self.log.section("USER INPUT", prompt)
-        step = {"messages": prompt}
+        step: dict | Command = {"messages": prompt}
         try:
             while True:
                 with self.view.status:
@@ -96,7 +123,9 @@ class Session:
 
     def run(self) -> None:
         self.console.print(file_tree(self.workspace))
-        self.console.print(f"\n[bold green]Ozka[/] in {self.workspace}\n[dim]{self.model_name} · log: {self.log.path}[/]")
+        self.console.print(
+            f"\n[bold green]Ozka[/] in {self.workspace}\n[dim]{self.model_name} · log: {self.log.path}[/]"
+        )
         self.console.print(f"{HELP}\n")
         while True:
             try:
@@ -126,15 +155,32 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="ozka", description="A coding agent in your terminal")
     parser.add_argument("folder", nargs="?", default=".", help="folder to work in (default: this one)")
     parser.add_argument("-p", "--prompt", help="do one task, then exit")
+    parser.add_argument(
+        "--plugins",
+        default=os.environ.get("OZKA_PLUGINS", ""),
+        metavar="NAMES",
+        help="MCP plugins to connect, separated by commas (default: OZKA_PLUGINS)",
+    )
+    parser.add_argument("--list-plugins", action="store_true", help="show the plugins and exit")
     parser.add_argument("--auto", action="store_true", help="do not ask before edits and commands")
     args = parser.parse_args()
+    if args.list_plugins:
+        for name, description in plugins.available().items():
+            print(f"{name:<10} {description}")
+        return
     workspace = Path(args.folder).resolve()
     if not workspace.is_dir():
         parser.error(f"{workspace} is not a folder")
     if Path.home().is_relative_to(workspace):
         parser.error("open a project folder, not your home folder: Ozka could change anything in it")
+    try:
+        plugin_tools, unasked = plugins.load([n.strip() for n in args.plugins.split(",") if n.strip()])
+    except plugins.PluginError as error:
+        parser.error(str(error))
     with tempfile.TemporaryDirectory(prefix="ozka-") as state:
-        session = Session(workspace, Path(state), auto=args.auto)
+        session = Session(workspace, Path(state), auto=args.auto, plugin_tools=plugin_tools, unasked=unasked)
+        if plugin_tools:
+            session.console.print(f"[dim]plugins: {args.plugins} ({len(plugin_tools)} tools)[/]")
         try:
             session.turn(args.prompt) if args.prompt else session.run()
         finally:

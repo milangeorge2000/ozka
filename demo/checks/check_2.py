@@ -1,7 +1,7 @@
+import contextlib
 import subprocess
 
 import pytest
-
 from shopkit.cart import Cart
 from shopkit.catalog import Catalog, Product
 from shopkit.errors import ShopError
@@ -39,10 +39,8 @@ def test_double_cancel_releases_once(shop):
     cart.add("MUG", 2)
     order = orders.place(cart)
     orders.cancel(order.id)
-    try:
+    with contextlib.suppress(ShopError):
         orders.cancel(order.id)
-    except ShopError:
-        pass
     assert inventory.available("MUG") == 5
     assert order.history == ["placed", "cancelled"]
 

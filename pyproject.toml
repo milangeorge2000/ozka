@@ -1,12 +1,14 @@
 [project]
 name = "ozka"
-version = "0.1.0"
+version = "0.2.0"
 description = "A small autonomous coding agent built on Deep Agents"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
     "deepagents>=0.7.58,<0.8",
+    "langchain-mcp-adapters>=0.3.2",
     "langchain-nvidia-ai-endpoints>=1.5.0",
     "langchain-openrouter>=0.3.1",
     "pytest>=8",
@@ -18,7 +20,13 @@ dependencies = [
 ozka = "ozka.cli:main"
 
 [dependency-groups]
-dev = []
+dev = [
+    "mypy>=2.5.0",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.7.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -29,3 +37,45 @@ packages = ["ozka"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+# Third-party skills, the practice shop (its bugs are planted) and run records stay as they are.
+extend-exclude = ["ozka/skills", "demo/repo", "logs", "runs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PT", "PTH", "RUF", "S", "N"]
+ignore = [
+  "S603", "S607", # running programs is this project's job; every call passes a list, not a shell string
+  "RUF001",       # the › prompt character is intended
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "N802", "N803"]  # asserts, and the stand-in servers copy real camelCase tool names
+"demo/*" = ["S", "B017", "PT011", "PTH208"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["ozka", "demo/run_tasks.py"]
+exclude = ["ozka/skills"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["langchain_nvidia_ai_endpoints.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["ozka"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 80
+
+[tool.codespell]
+skip = "uv.lock,logs,ozka/skills,demo/repo"

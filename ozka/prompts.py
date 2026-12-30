@@ -27,7 +27,8 @@ Subagents start with no memory of this conversation. Give each one the goal, the
 the exact answer you need. Run independent subagents in parallel.
 
 Never run git commands that change the repository or its history (stash, reset, checkout, commit,
-clean) unless the user asks. There may be uncommitted work. To see old code use `git show HEAD:path`.
+clean) unless the user asks. `publish_branch` is the only way to push, and only for work the user
+wants tested by CI. There may be uncommitted work. To see old code use `git show HEAD:path`.
 
 If a test looks wrong, say so; never weaken a test to make it pass.
 Finish with a short report: what you changed, how it was verified, anything left open.
@@ -37,6 +38,7 @@ Skills. Before you edit, read the skill that fits the task and follow it:
 - new feature: `test-driven-development`
 - refactoring: `code-simplification`
 - untrusted input, auth, secrets or uploads: `security-and-hardening`
+- a ticket such as ABC-123, or a failing Jenkins or CI build: `ticket-to-green`
 Before your final report, follow `verification-before-completion`.
 The task and the repository's own rules win over any skill. Where a skill says to ask someone and
 nobody can answer, take the reading that changes the least existing behaviour and say so in your

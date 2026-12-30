@@ -1,0 +1,10 @@
+Customers place orders, never pay, and block our stock forever. Unpaid orders must expire.
+
+- `OrderService(inventory, hold_seconds=900, clock=time.time)`: both new arguments are optional. An order that is still "placed" expires once `hold_seconds` have passed since it was placed; at exactly `hold_seconds` it has expired. Always read the time from `clock`.
+- Expired orders give their stock back exactly once. `inventory.available(sku)` and `inventory.reserve(...)` must see that stock right away, even if nobody has called the order service since the order expired.
+- An expired order has the status "expired", also in its history. `orders.get(order_id)` must show that status. It cannot be paid or cancelled.
+- Paid orders never expire, and cancelled orders do not give their stock back again later.
+- Several OrderService objects may share one Inventory, each with its own hold time. All their expired orders must free stock.
+- `Inventory` must stay usable without any OrderService, as it is today. Do not use background threads or timers.
+
+Add tests and update the README. The discount tests already fail; that is being handled separately, so leave discounts.py alone.
