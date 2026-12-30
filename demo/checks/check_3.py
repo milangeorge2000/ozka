@@ -5,14 +5,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from shopkit.cli import main
 
 ORDERS = [
     {"status": "paid", "lines": [{"sku": 'A,"B', "quantity": 1, "unit_price": 5}]},
     {"status": "paid", "lines": [{"sku": "MUG", "quantity": 2, "unit_price": 1250}]},
 ]
-TEXT = "SKU        UNITS     REVENUE\nMUG            2      $25.00\nA,\"B           1       $0.05\n"
+TEXT = 'SKU        UNITS     REVENUE\nMUG            2      $25.00\nA,"B           1       $0.05\n'
 ROWS = [["sku", "units", "revenue"], ["MUG", "2", "25.00"], ['A,"B', "1", "0.05"]]
 
 

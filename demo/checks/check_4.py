@@ -2,7 +2,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from shopkit.cart import Cart
 from shopkit.catalog import Catalog, Product
 from shopkit.errors import ShopError
@@ -46,7 +45,8 @@ def test_duplication_gone_and_scope():
     assert SKU_ERROR in Path("shopkit/validation.py").read_text()
     for name in ("catalog", "cart", "inventory"):
         text = Path(f"shopkit/{name}.py").read_text()
-        assert SKU_ERROR not in text and QUANTITY_ERROR not in text
+        assert SKU_ERROR not in text
+        assert QUANTITY_ERROR not in text
     changed = subprocess.run(["git", "status", "--short", "-uall"], capture_output=True, text=True).stdout
     assert "discounts.py" not in changed
     assert "tests/" in changed

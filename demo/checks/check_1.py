@@ -1,7 +1,6 @@
 import subprocess
 
 import pytest
-
 from shopkit.discounts import apply_discount
 from shopkit.errors import ShopError
 
