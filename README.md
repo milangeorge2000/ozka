@@ -17,7 +17,7 @@ writes only in the workspace. Old context is trimmed at 50k tokens and summarize
 
 ## Skills
 
-Seven vetted skills live in [`skills/`](skills/README.md). `ponytail` (smallest complete change) and
+Eight skills live in [`ozka/skills/`](ozka/skills/README.md). `ponytail` (smallest complete change) and
 `ponytail-review` are always on; the rest load only when a task needs them.
 
 ## Setup
@@ -32,9 +32,21 @@ Seven vetted skills live in [`skills/`](skills/README.md). `ponytail` (smallest 
     ozka -p "fix the failing test"       # one task, then exit
     uv run python demo/run_tasks.py      # the 4 demo tasks, unattended
     uv run python demo/run_tasks.py 2    # one of them
+    uv run python demo/run_tasks.py 5 6 7  # three harder, multi-file tasks
     uv run pytest                        # offline tests
 
-Interactive sessions also get `ask_user` and `web_fetch`.
+Interactive sessions also get `ask_user`, `web_fetch`, `wait` and `publish_branch`.
+
+## Plugins
+
+Plugins connect Ozka to MCP servers. None is loaded unless you name it:
+
+    ozka --list-plugins
+    ozka --plugins docs                  # library documentation, no account needed
+    ozka --plugins jira,jenkins          # then: "do SHOP-7"
+
+With Jira and Jenkins connected, Ozka reads the ticket, edits, pushes a branch, watches the build and
+fixes failures. See [the ticket workflow](docs/TICKET_WORKFLOW.md) and [plugins](docs/PLUGINS.md).
 
 ## Demo
 
@@ -55,6 +67,22 @@ One run per task on `qwen/qwen4-35b-a3b` (NVIDIA free API). Treat these as a fir
 
 The second run also had a new prompt rule to keep existing behaviour when a request is unclear.
 
+## Develop
+
+    uv sync && uv run pre-commit install # once: linters, types, secret scan and tests as git hooks
+
+Changes move `dev` → `qa` → `prod` through GitHub Actions. Start with [CONTRIBUTING](CONTRIBUTING.md).
+
+| Document | What it answers |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repository |
+| [SPEC.md](SPEC.md) | What Ozka must do, and which test proves it |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it is built, and why |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | Connecting MCP servers |
+| [docs/TICKET_WORKFLOW.md](docs/TICKET_WORKFLOW.md) | From a Jira ticket to a green Jenkins build |
+| [SECURITY.md](SECURITY.md) | What is protected, what is not, how to report a problem |
+| [CHANGELOG.md](CHANGELOG.md) | What changed |
+
 ## Limits
 
 - macOS only: the shell depends on `sandbox-exec`.
@@ -62,4 +90,4 @@ The second run also had a new prompt rule to keep existing behaviour when a requ
 
 ## Licence
 
-[MIT](LICENSE). The skills in `skills/` keep their own MIT licences, in `skills/licenses/`.
+[MIT](LICENSE). Third-party skills keep their own MIT licences, in `ozka/skills/licenses/`.
