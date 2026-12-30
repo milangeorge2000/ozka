@@ -2,6 +2,7 @@
 name = "ozka"
 version = "0.2.0"
 description = "A small autonomous coding agent built on Deep Agents"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]

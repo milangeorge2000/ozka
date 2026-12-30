@@ -132,7 +132,7 @@ jobs:
           python-version: "3.12"
           enable-cache: false
       - run: uv build
-      - run: uvx twine==6.2.0 check --strict dist/*
+      - run: uvx twine==7.0.0 check --strict dist/*
       - name: Install the wheel on its own and run it
         run: ./.github/smoke-test.sh dist/*.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
