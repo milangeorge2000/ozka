@@ -48,5 +48,6 @@ connect → keep only the listed tools → name them `server_tool` → main agen
 | `sandbox-exec`, not containers | Nothing to install | macOS only |
 | `publish_branch` instead of network in the shell | One narrow, checkable way out | Repository hooks are skipped; CI runs those checks |
 | Plugins never load from the opened project | A cloned repository could start programs | You copy a plugin file yourself |
+| Ticket and CI rules live in a skill, not the system prompt | Other tasks do not carry them | The model must notice the skill's description |
 | Plugin tools go to the main agent only | One place for approvals | Long logs fill the main context |
 | Every plugin call opens a new connection | No connection to keep alive | Slightly slower calls |

@@ -9,7 +9,7 @@ import pytest
 from langchain_core.messages import AIMessage
 from test_ozka import Scripted, call, folders, session  # noqa: F401  (folders is a fixture)
 
-from ozka import plugins
+from ozka import plugins, prompts
 from ozka.agent import build_agent
 from ozka.config import Settings
 from ozka.sandbox import SandboxedShell
@@ -209,3 +209,9 @@ def test_no_extra_editing_subagent(folders):  # noqa: F811
     listed = agent.nodes["tools"].bound.tools_by_name["task"].description
     assert "- explorer:" in listed
     assert "- general-purpose:" not in listed
+
+
+def test_ticket_rules_stay_out_of_the_system_prompt():
+    """They load on demand from the ticket-to-green skill. Other work should not pay for them."""
+    for word in ("ticket", "jira", "jenkins", "publish_branch"):
+        assert word not in prompts.MAIN.lower()

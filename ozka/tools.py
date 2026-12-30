@@ -57,6 +57,7 @@ def make_publish_branch(workspace: Path) -> BaseTool:
     def publish_branch(branch: str, message: str, files: list[str]) -> str:
         """Commit the given files and push them to `branch` on origin, so that CI can test them.
 
+        This is the only way to push. Use it only for work the user wants tested by CI.
         Creates the branch if needed. List only files you changed, as repository paths. Shared
         branches such as main, dev, qa and prod are refused, and nothing is ever force-pushed.
         """

@@ -17,6 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions: [Semantic Vers
 - Installing from a built package works: skills are included, and `.env` and logs live in `~/.ozka`.
 
 ### Changed
+- Ticket, CI and push rules live in the `ticket-to-green` skill and the tool description, not the system prompt.
 - `skills/` moved to `ozka/skills/`.
 
 ## [0.1.0] - 2026-12-29
