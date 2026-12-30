@@ -1,0 +1,12 @@
+Support needs to refund part of a paid order. Add `OrderService.refund(order_id, sku, quantity)`. It returns the refunded amount in cents.
+
+- Only paid orders can be refunded. Skus and quantities follow the same input rules as the rest of the shop. Nobody can refund more units than the order still has.
+- Refunds respect the discount the customer got. After each refund, the total refunded so far is `order.total * (list value of all returned units) / (list value of the whole order)`, with half cents rounded up. Each call pays the difference to what was already refunded, so returning everything pays back exactly `order.total`, however it is split up.
+- Returned units go back into stock.
+- `order.refunded` holds the cents refunded so far. The status stays "paid" until every unit is returned, then becomes "refunded", which also shows in the history.
+- A partly refunded order can still be cancelled; that must only put the units back that were not returned already. A refunded order cannot be cancelled or paid.
+- A refund that is rejected changes nothing.
+
+The sales report must count refunds too. A paid or refunded order in orders.json may have `"refunds": [{"sku": "MUG", "quantity": 1, "amount": 1125}]`. Subtract them from units and revenue, and leave out products with no units left. Files without refunds must give the same output as today.
+
+Add tests and update the README. The discount tests already fail; that is being handled separately, so leave discounts.py alone.
