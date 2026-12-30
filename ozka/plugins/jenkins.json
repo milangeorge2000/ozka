@@ -1,0 +1,18 @@
+{
+  "description": "Start Jenkins builds, and read their status, logs and test results.",
+  "mcpServers": {
+    "jenkins": {
+      "type": "http",
+      "url": "${JENKINS_URL}/mcp-server/mcp",
+      "basicAuth": ["JENKINS_USER", "JENKINS_API_TOKEN"]
+    }
+  },
+  "tools": [
+    "getJobs", "getJob", "findJobsWithScmUrl", "getBuild", "getBuildScm", "getQueueItem",
+    "getBuildLog", "searchBuildLog", "getTestResults", "triggerBuild"
+  ],
+  "autoApprove": [
+    "getJobs", "getJob", "findJobsWithScmUrl", "getBuild", "getBuildScm", "getQueueItem",
+    "getBuildLog", "searchBuildLog", "getTestResults"
+  ]
+}

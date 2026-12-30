@@ -1,0 +1,14 @@
+{
+  "description": "Read Jira tickets, and comment on or move them after you approve.",
+  "mcpServers": {
+    "jira": {
+      "type": "http",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "basicAuth": ["JIRA_EMAIL", "JIRA_API_TOKEN"]
+    }
+  },
+  "tools": [
+    "getJiraIssue", "searchJiraIssuesUsingJql", "addOrEditJiraIssueComment", "transitionJiraIssue"
+  ],
+  "autoApprove": ["getJiraIssue", "searchJiraIssuesUsingJql"]
+}

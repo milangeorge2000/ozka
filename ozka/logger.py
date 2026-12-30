@@ -6,6 +6,7 @@ import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from uuid import UUID
 
 from langchain_core.callbacks import BaseCallbackHandler
 
@@ -38,13 +39,13 @@ class RunLogger(BaseCallbackHandler):
         self._lock = threading.RLock()
         self._start = time.monotonic()
         self._step = 0
-        self._runs = {}  # run_id -> (agent, label, started)
-        self._seen = {}  # agent instance -> message keys already written
-        self._names = {}  # agent instance -> display name
-        self._count = Counter()
-        self.calls = Counter()
-        self.tools = Counter()
-        self.tokens = Counter()
+        self._runs: dict[UUID, tuple] = {}  # run_id -> (agent, label, started)
+        self._seen: dict[str, set] = {}  # agent instance -> message keys already written
+        self._names: dict[str, str] = {}  # agent instance -> display name
+        self._count: Counter[str] = Counter()
+        self.calls: Counter[str] = Counter()
+        self.tools: Counter[str] = Counter()
+        self.tokens: Counter[str] = Counter()
         self.cost = 0.0
 
     def section(self, title: str, body: str = "") -> None:
@@ -89,7 +90,7 @@ class RunLogger(BaseCallbackHandler):
             if first and params.get("tools"):
                 names = [t.get("function", t).get("name", "?") for t in params["tools"]]
                 head.append(f"tools available: {', '.join(names)}")
-            self.section(f"{agent} | INPUT to model call {self.calls[agent]}", "\n".join(head + [""] + new))
+            self.section(f"{agent} | INPUT to model call {self.calls[agent]}", "\n".join([*head, "", *new]))
 
     def on_llm_end(self, response, *, run_id, **kwargs):
         with self._lock:
@@ -99,8 +100,10 @@ class RunLogger(BaseCallbackHandler):
             self.tokens["input"] += usage.get("input_tokens", 0)
             self.tokens["output"] += usage.get("output_tokens", 0)
             self.cost += message.response_metadata.get("cost") or 0
-            head = (f"tokens: {usage.get('input_tokens', '?')} in, {usage.get('output_tokens', '?')} out"
-                    f" | took {time.monotonic() - started:.1f}s")
+            head = (
+                f"tokens: {usage.get('input_tokens', '?')} in, {usage.get('output_tokens', '?')} out"
+                f" | took {time.monotonic() - started:.1f}s"
+            )
             self.section(f"{agent} | OUTPUT of {label}", f"{head}\n\n{_render(message)}")
 
     def on_tool_start(self, serialized, input_str, *, run_id, metadata=None, inputs=None, **kwargs):
@@ -137,10 +140,12 @@ class RunLogger(BaseCallbackHandler):
         self._failed(error, run_id)
 
     def summary(self) -> str:
-        lines = [f"time: {time.monotonic() - self._start:.0f}s",
-                 f"tokens: {self.tokens['input']} in, {self.tokens['output']} out",
-                 f"cost reported by the provider: ${self.cost:.4f}",
-                 f"model calls: {sum(self.calls.values())}"]
+        lines = [
+            f"time: {time.monotonic() - self._start:.0f}s",
+            f"tokens: {self.tokens['input']} in, {self.tokens['output']} out",
+            f"cost reported by the provider: ${self.cost:.4f}",
+            f"model calls: {sum(self.calls.values())}",
+        ]
         lines += [f"  {name}: {n}" for name, n in self.calls.items()]
         lines.append(f"tool calls: {sum(self.tools.values())}")
         lines += [f"  {name}: {n}" for name, n in self.tools.most_common()]

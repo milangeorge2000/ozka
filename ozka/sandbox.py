@@ -1,11 +1,13 @@
 """Shell backend that runs every command inside the macOS sandbox."""
 
+import re
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 from deepagents.backends import LocalShellBackend
+from deepagents.backends.protocol import DeleteResult, EditResult, WriteResult
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 
@@ -31,15 +33,21 @@ class SandboxedShell(LocalShellBackend):
         if (project_env / "python").exists():
             python_dirs.append((project_env / "python").resolve().parent.parent)
         writable = [tmp] if read_only else [tmp, workspace]
-        profile = "\n".join([
-            "(version 1)",
-            "(allow default)",
-            "(deny network*)",
-            f"(deny file-read-data {_paths([Path.home()])})",
-            f"(allow file-read-data {_paths([workspace, state_dir.resolve(), *python_dirs])})",
-            "(deny file-write*)",
-            f'(allow file-write* {_paths(writable)} (literal "/dev/null") (literal "/dev/tty"))',
-        ])
+        profile = "\n".join(
+            [
+                "(version 1)",
+                "(allow default)",
+                "(deny network*)",
+                f"(deny file-read-data {_paths([Path.home()])})",
+                f"(allow file-read-data {_paths([workspace, state_dir.resolve(), *python_dirs])})",
+                "(deny file-write*)",
+                f'(allow file-write* {_paths(writable)} (literal "/dev/null") (literal "/dev/tty"))',
+                # Git runs programs that its config and hooks name, and Ozka's own git calls are not
+                # sandboxed. So no command may change those, or create a nested repository.
+                f'(deny file-write* (regex #"^{re.escape(str(workspace))}/(.*/)?[.][gG][iI][tT]'
+                '(/(.*/)?([cC][oO][nN][fF][iI][gG]([.].*)?|[hH][oO][oO][kK][sS](/.*)?))?$"))',
+            ]
+        )
         self._profile = profile
         super().__init__(
             root_dir=workspace,
@@ -60,6 +68,23 @@ class SandboxedShell(LocalShellBackend):
     def execute(self, command: str, *, timeout: int | None = None):
         wrapped = f"{SANDBOX_EXEC} -p {shlex.quote(self._profile)} /bin/sh -c {shlex.quote(command)}"
         return super().execute(wrapped, timeout=timeout)
+
+    def _git_error(self, file_path: str) -> str | None:
+        """The file tools are not sandboxed, so they may not touch git's own files at all."""
+        parts = (self.cwd / file_path.lstrip("/")).resolve().parts
+        return "Error: permission denied for .git" if ".git" in map(str.lower, parts) else None
+
+    def write(self, file_path: str, content: str) -> WriteResult:
+        error = self._git_error(file_path)
+        return WriteResult(error=error) if error else super().write(file_path, content)
+
+    def edit(self, file_path: str, old_string: str, new_string: str, replace_all: bool = False) -> EditResult:
+        error = self._git_error(file_path)
+        return EditResult(error=error) if error else super().edit(file_path, old_string, new_string, replace_all)
+
+    def delete(self, file_path: str) -> DeleteResult:
+        error = self._git_error(file_path)
+        return DeleteResult(error=error) if error else super().delete(file_path)
 
 
 def git(workspace: Path, *args: str) -> str:

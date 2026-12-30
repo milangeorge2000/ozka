@@ -1,5 +1,6 @@
 """Assembles Ozka: one main agent, four subagents, tools and context limits."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from deepagents import (
@@ -10,22 +11,25 @@ from deepagents import (
     register_harness_profile,
 )
 from deepagents.backends import CompositeBackend, FilesystemBackend
+from deepagents.backends.protocol import BackendProtocol
 from deepagents.middleware.filesystem import FilesystemMiddleware
 from deepagents.middleware.summarization import SummarizationMiddleware
 from langchain.agents.middleware import ModelCallLimitMiddleware, ModelRetryMiddleware, TodoListMiddleware
+from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import InMemorySaver
 
 from ozka import prompts
 from ozka.config import SKILLS_DIR, Settings
 from ozka.sandbox import SandboxedShell
-from ozka.tools import ask_user, web_fetch
+from ozka.tools import ask_user, make_publish_branch, wait, web_fetch
 
 READ = ["ls", "read_file", "glob", "grep"]
 SKILLS = "/ozka-skills/"
-NEEDS_APPROVAL = ["execute", "write_file", "edit_file", "delete", "web_fetch"]
+NEEDS_APPROVAL = ["execute", "write_file", "edit_file", "delete", "web_fetch", "publish_branch"]
 
 # The library adds a general-purpose subagent that can edit files. Only the main agent should.
-for _provider in ("nvidia", "openrouter"):
+# The keys are the provider names the model classes report, and they are case-sensitive.
+for _provider in ("NVIDIA", "openrouter"):
     register_harness_profile(
         _provider,
         HarnessProfile(general_purpose_subagent=GeneralPurposeSubagentProfile(enabled=False)),
@@ -34,7 +38,9 @@ for _provider in ("nvidia", "openrouter"):
 
 def _backend(shell: SandboxedShell, state_dir: Path) -> CompositeBackend:
     """Mount Ozka's skills, and keep offloaded context out of the repository."""
-    routes = {SKILLS: FilesystemBackend(root_dir=SKILLS_DIR / "on-demand", virtual_mode=True)}
+    routes: dict[str, BackendProtocol] = {
+        SKILLS: FilesystemBackend(root_dir=SKILLS_DIR / "on-demand", virtual_mode=True)
+    }
     for name in ("large_tool_results", "conversation_history"):
         folder = state_dir / name
         folder.mkdir(parents=True, exist_ok=True)
@@ -42,8 +48,21 @@ def _backend(shell: SandboxedShell, state_dir: Path) -> CompositeBackend:
     return CompositeBackend(default=shell, routes=routes)
 
 
-def build_agent(workspace: Path, state_dir: Path, *, main, cheap, settings: Settings, interactive: bool):
-    """Build the agent graph. `main` and `cheap` are chat models."""
+def build_agent(
+    workspace: Path,
+    state_dir: Path,
+    *,
+    main,
+    cheap,
+    settings: Settings,
+    interactive: bool,
+    plugin_tools: Sequence[BaseTool] = (),
+    unasked: frozenset[str] | set[str] = frozenset(),
+):
+    """Build the agent graph. `main` and `cheap` are chat models.
+
+    Plugin tools go to the main agent only, and need approval unless they are named in `unasked`.
+    """
     timeout = settings.command_timeout
     editable = _backend(SandboxedShell(workspace, state_dir, timeout=timeout), state_dir)
     read_only = _backend(SandboxedShell(workspace, state_dir, read_only=True, timeout=timeout), state_dir)
@@ -80,27 +99,36 @@ def build_agent(workspace: Path, state_dir: Path, *, main, cheap, settings: Sett
             "interrupt_on": {},
         }
 
+    ask_first = [*NEEDS_APPROVAL, *(tool.name for tool in plugin_tools if tool.name not in unasked)]
     memory = ["/AGENTS.md"] if (workspace / "AGENTS.md").exists() else None
     return create_deep_agent(
         name="main",
         model=main,
         system_prompt=prompts.MAIN,
-        tools=[ask_user, web_fetch] if interactive else [],
+        tools=[ask_user, wait, web_fetch, make_publish_branch(workspace), *plugin_tools] if interactive else [],
         backend=editable,
         memory=memory,
         skills=[SKILLS],
         permissions=[FilesystemPermission(operations=["write"], paths=[f"{SKILLS}**"], mode="deny")],
         middleware=[TodoListMiddleware(), *limits(editable, settings.max_main_calls)],
         subagents=[
-            subagent("explorer", "Finds code. Read-only. Returns file:line references.",
-                     prompts.EXPLORER, READ, cheap),
-            subagent("planner", "Designs a multi-file change before you edit. Read-only.",
-                     prompts.PLANNER, READ, main),
-            subagent("tester", "Runs tests and reports the root cause of failures. Cannot edit.",
-                     prompts.TESTER, [*READ, "execute"], cheap),
-            subagent("reviewer", "Reviews the finished diff for real bugs. Cannot edit.",
-                     prompts.REVIEWER, [*READ, "execute"], main),
+            subagent("explorer", "Finds code. Read-only. Returns file:line references.", prompts.EXPLORER, READ, cheap),
+            subagent("planner", "Designs a multi-file change before you edit. Read-only.", prompts.PLANNER, READ, main),
+            subagent(
+                "tester",
+                "Runs tests and reports the root cause of failures. Cannot edit.",
+                prompts.TESTER,
+                [*READ, "execute"],
+                cheap,
+            ),
+            subagent(
+                "reviewer",
+                "Reviews the finished diff for real bugs. Cannot edit.",
+                prompts.REVIEWER,
+                [*READ, "execute"],
+                main,
+            ),
         ],
-        interrupt_on=dict.fromkeys(NEEDS_APPROVAL, True) if interactive else None,
+        interrupt_on=dict.fromkeys(ask_first, True) if interactive else None,
         checkpointer=InMemorySaver(),
     )

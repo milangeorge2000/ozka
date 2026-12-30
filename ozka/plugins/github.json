@@ -1,0 +1,14 @@
+{
+  "description": "Read issues, pull requests and Actions runs on GitHub. Read-only.",
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_TOKEN}",
+        "X-MCP-Readonly": "true",
+        "X-MCP-Toolsets": "issues,pull_requests,actions"
+      }
+    }
+  }
+}
